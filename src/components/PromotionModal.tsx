@@ -1,6 +1,7 @@
+import { PieceArt } from './PieceArt';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PieceColor, PieceType, getPieceSymbol } from '@/lib/chess';
+import { PieceColor, PieceType } from '@/lib/chess';
 
 interface PromotionModalProps {
   isOpen: boolean;
@@ -47,7 +48,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
                     : 'text-chess-bright hover:border-primary/60'
                 } hover:scale-110 active:scale-95`}
               >
-                {getPieceSymbol(type)}
+                <PieceArt type={type} color={color} className="w-11 h-11" />
               </button>
             ))}
           </div>

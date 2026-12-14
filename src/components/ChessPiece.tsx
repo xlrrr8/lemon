@@ -1,4 +1,5 @@
-import { Piece, getPieceSymbol } from '@/lib/chess';
+import { PieceArt } from './PieceArt';
+import { Piece } from '@/lib/chess';
 import { useState, useCallback, memo, useRef, useEffect } from 'react';
 
 interface ChessPieceProps {
@@ -22,7 +23,6 @@ const ChessPiece = memo(({
   animatingFrom,
   isFlipped = false,
 }: ChessPieceProps) => {
-  const isWhite = piece.color === 'white';
   const [isDragging, setIsDragging] = useState(false);
 
   // Keep latest callbacks in refs to avoid stale closures in event listeners
@@ -36,12 +36,6 @@ const ChessPiece = memo(({
   useEffect(() => {
     onDropRef.current = onDrop;
   }, [onDrop]);
-
-  const scaleClass = piece.type === 'queen' || piece.type === 'king'
-    ? 'scale-[1.15]'
-    : piece.type === 'knight' || piece.type === 'pawn'
-      ? 'scale-110'
-      : '';
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     if (!canDrag || e.button !== 0) return;
@@ -71,20 +65,15 @@ const ChessPiece = memo(({
 
         // Create a dedicated GPU-accelerated clone for dragging (no container-query overhead)
         dragClone = document.createElement('div');
-        dragClone.className = `fixed pointer-events-none flex items-center justify-center select-none ${
-          !isWhite ? 'text-chess-bright piece-bright' : 'text-chess-dull piece-dull'
-        } ${scaleClass}`;
+        dragClone.className = 'fixed pointer-events-none select-none';
         dragClone.style.width = `${squareSize}px`;
         dragClone.style.height = `${squareSize}px`;
         dragClone.style.left = '0px';
         dragClone.style.top = '0px';
-        dragClone.style.fontSize = `${squareSize * 0.75}px`;
-        dragClone.style.lineHeight = '1';
         dragClone.style.zIndex = '99999';
         dragClone.style.willChange = 'transform';
 
-        const isMobile = window.innerWidth < 768;
-        dragClone.innerText = (isMobile && piece.type === 'queen') ? '♕' : getPieceSymbol(piece.type);
+        dragClone.appendChild(el.querySelector('svg')!.cloneNode(true));
         document.body.appendChild(dragClone);
       }
 
@@ -124,7 +113,7 @@ const ChessPiece = memo(({
 
     el.addEventListener('pointermove', handlePointerMove);
     el.addEventListener('pointerup', handlePointerUp);
-  }, [canDrag, position, isWhite, piece.type, scaleClass]);
+  }, [canDrag, position]);
 
   // Compute slide distance relative to destination square (taking orientation into account)
   const deltaColRaw = animatingFrom ? animatingFrom[1] - position[1] : 0;
@@ -146,24 +135,10 @@ const ChessPiece = memo(({
         opacity: isDragging ? 0.35 : 1,
       } as React.CSSProperties}
       onPointerDown={handlePointerDown}
-      onClick={!canDrag ? onClick : undefined}
+      // Selection already runs on pointer down. Avoid a second click on the square.
+      onClick={canDrag ? (event) => event.stopPropagation() : undefined}
     >
-      <span
-        className={`inline-block leading-none ${!isWhite ? 'text-chess-bright piece-bright' : 'text-chess-dull piece-dull'
-          } ${scaleClass}`}
-        style={{
-          fontSize: '75cqw',
-        }}
-      >
-        {piece.type === 'queen' ? (
-          <>
-            <span className="hidden md:inline">{getPieceSymbol(piece.type)}</span>
-            <span className="md:hidden">♕</span>
-          </>
-        ) : (
-          getPieceSymbol(piece.type)
-        )}
-      </span>
+      <PieceArt type={piece.type} color={piece.color} />
     </div>
   );
 });

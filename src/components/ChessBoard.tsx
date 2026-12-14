@@ -1,3 +1,4 @@
+import { PieceArt } from './PieceArt';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -32,7 +33,6 @@ import {
   findKing,
   FILES,
   RANKS,
-  getPieceSymbol,
   isRawValidMove,
   isKingInCheck,
   applyRawMove,
@@ -1751,9 +1751,7 @@ function CapturedRow({ pieces, advantage, label }: { pieces: Piece[]; advantage?
             key={type}
             className="flex items-center gap-1 px-2 py-0.5 rounded bg-black/30 border border-white/10 shadow-inner"
           >
-            <span className={`text-base leading-none ${color !== 'white' ? 'text-chess-bright' : 'text-chess-dull'}`}>
-              {getPieceSymbol(type)}
-            </span>
+            <PieceArt type={type} color={color} className="w-5 h-5" />
             {count > 1 && (
               <span className="text-sm font-mono font-bold text-muted-foreground">
                 ×{count}
