@@ -118,57 +118,98 @@ export function parseMoveAlgebraic(move: string): { from: Position; to: Position
     return { from: [fromRow, fromCol], to: [toRow, toCol] };
 }
 
-export async function getBestMoveStockfish(fen: string, level: number): Promise<{ from: Position; to: Position } | null> {
-    // Map level (1-10) to search depth (1-15)
-    // Depth must be > 5 for this API
-    const depth = Math.max(6, Math.min(15, 5 + level));
-
-    try {
-        const res = await fetch(`https://stockfish.online/api/s/v2.php?fen=${encodeURIComponent(fen)}&depth=${depth}`);
-        const data = await res.json();
-        if (data.success && data.bestmove) {
-            // "bestmove e2e4 ponder d7d5"
-            const moveStr = data.bestmove.split(' ')[1];
-            if (moveStr) {
-                return parseMoveAlgebraic(moveStr);
-            }
-        }
-        return null;
-    } catch (error) {
-        console.error('Stockfish API error:', error);
-        return null;
-    }
-}
-
 export interface PositionAnalysis {
-    evaluation: number; // Positive means white is better, negative means black is better
-    mate: number | null; // Null if no mate, positive for white mate in X, negative for black mate in X
+    evaluation: number;
+    mate: number | null;
     bestMove: { from: Position; to: Position } | null;
 }
 
-export async function analyzePositionStockfish(fen: string, depth = 12): Promise<PositionAnalysis | null> {
+type AnalysisResult = PositionAnalysis | null;
+type PendingAnalysis = {
+    controller: AbortController;
+    promise: Promise<AnalysisResult>;
+    subscribers: number;
+};
+const pendingAnalyses = new Map<string, PendingAnalysis>();
+const cachedAnalyses = new Map<string, PositionAnalysis>();
+const ANALYSIS_CACHE_LIMIT = 128;
+
+async function fetchStockfish(fen: string, depth: number, signal: AbortSignal): Promise<AnalysisResult> {
     try {
-        const res = await fetch(`https://stockfish.online/api/s/v2.php?fen=${encodeURIComponent(fen)}&depth=${depth}`);
+        const res = await fetch(`https://stockfish.online/api/s/v2.php?fen=${encodeURIComponent(fen)}&depth=${depth}`, { signal });
+        if (!res.ok) return null;
         const data = await res.json();
-        if (data.success) {
-            let bestMove = null;
-            if (data.bestmove) {
-                const moveStr = data.bestmove.split(' ')[1];
-                if (moveStr && moveStr.length >= 4) {
-                    bestMove = parseMoveAlgebraic(moveStr);
-                }
-            }
-            return {
-                evaluation: data.evaluation ?? 0,
-                mate: data.mate ?? null,
-                bestMove,
-            };
-        }
-        return null;
+        if (!data.success) return null;
+        const move = typeof data.bestmove === 'string' ? data.bestmove.split(' ')[1] : undefined;
+        return {
+            evaluation: data.evaluation ?? 0,
+            mate: data.mate ?? null,
+            bestMove: move && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move) ? parseMoveAlgebraic(move) : null,
+        };
     } catch (error) {
-        console.error('Stockfish API error:', error);
+        if (!signal.aborted) console.error('Stockfish API error:', error);
         return null;
     }
+}
+
+export function analyzePositionStockfish(fen: string, depth = 12, signal?: AbortSignal): Promise<AnalysisResult> {
+    if (signal?.aborted) return Promise.resolve(null);
+    const key = `${depth}:${fen}`;
+    const cached = cachedAnalyses.get(key);
+    if (cached) {
+        cachedAnalyses.delete(key);
+        cachedAnalyses.set(key, cached);
+        return Promise.resolve(cached);
+    }
+
+    let pending = pendingAnalyses.get(key);
+    if (!pending) {
+        const controller = new AbortController();
+        const request: PendingAnalysis = {
+            controller,
+            subscribers: 0,
+            promise: fetchStockfish(fen, depth, controller.signal).then(result => {
+                if (pendingAnalyses.get(key) === request) pendingAnalyses.delete(key);
+                if (result && !controller.signal.aborted) {
+                    cachedAnalyses.set(key, result);
+                    if (cachedAnalyses.size > ANALYSIS_CACHE_LIMIT) {
+                        const oldest = cachedAnalyses.keys().next().value;
+                        if (oldest !== undefined) cachedAnalyses.delete(oldest);
+                    }
+                }
+                return result;
+            }),
+        };
+        pending = request;
+        pendingAnalyses.set(key, request);
+    }
+
+    const request = pending;
+    request.subscribers++;
+    return new Promise(resolve => {
+        let finished = false;
+        const finish = (result: AnalysisResult) => {
+            if (finished) return;
+            finished = true;
+            signal?.removeEventListener('abort', cancel);
+            request.subscribers--;
+            resolve(result);
+        };
+        const cancel = () => {
+            finish(null);
+            if (request.subscribers === 0 && pendingAnalyses.get(key) === request) {
+                pendingAnalyses.delete(key);
+                request.controller.abort();
+            }
+        };
+        signal?.addEventListener('abort', cancel, { once: true });
+        void request.promise.then(finish);
+    });
+}
+
+export async function getBestMoveStockfish(fen: string, level: number, signal?: AbortSignal): Promise<{ from: Position; to: Position } | null> {
+    const depth = Math.max(6, Math.min(15, 5 + level));
+    return (await analyzePositionStockfish(fen, depth, signal))?.bestMove ?? null;
 }
 
 export function calculateWinProbability(evalValue: number, isWhite: boolean): number {

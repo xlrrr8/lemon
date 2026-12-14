@@ -190,14 +190,13 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
   }, [timerActive, currentTurn]);
 
   useEffect(() => {
-    let active = true;
-
     if (!isViewingHistory && mode === 'computer' && currentTurn === 'black' && (gameStatus === 'playing' || gameStatus === 'check') && !insufficientMaterial && !timeoutWinner) {
+      const controller = new AbortController();
       const playAIMove = async () => {
         const fen = boardToFen(board, currentTurn, castlingRights, enPassantTarget, 0, Math.floor(moveHistory.length / 2) + 1);
-        let bestMove = await getBestMoveStockfish(fen, level);
+        let bestMove = await getBestMoveStockfish(fen, level, controller.signal);
 
-        if (!active) return;
+        if (controller.signal.aborted) return;
 
         // Fallback to random move if API fails or responds with null
         if (!bestMove) {
@@ -284,7 +283,7 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
       }, 200); // Reduced from 500ms
 
       return () => {
-        active = false;
+        controller.abort();
         clearTimeout(timer);
       };
     }
@@ -350,89 +349,69 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [navigateHistory]);
 
-  // Live evaluation effect for the Eval Bar
-  useEffect(() => {
-    if (!showEvalBar) return;
-    const snap = historySnapshots[currentViewIndex];
-    const fen = snap?.fen;
-    if (!fen) return;
+  const isGameOver = gameStatus === 'checkmate' || gameStatus === 'stalemate' || gameStatus === 'resigned' || gameStatus === 'draw' || insufficientMaterial || timeoutWinner !== null;
+  const currentFen = historySnapshots[currentViewIndex]?.fen;
+  const previousFen = historySnapshots[currentViewIndex - 1]?.fen;
+  const currentAnalysis = moveAnalyses[currentViewIndex]?.eval;
+  const previousAnalysis = moveAnalyses[currentViewIndex - 1]?.eval;
+  const currentClassification = moveAnalyses[currentViewIndex]?.classification;
+  const reviewingPosition = isViewingHistory || isGameOver;
 
-    if (moveAnalyses[currentViewIndex]?.eval) {
-      setLiveEval(moveAnalyses[currentViewIndex].eval);
+  useEffect(() => {
+    if (!showEvalBar || !currentFen) return;
+    if (currentAnalysis) {
+      setLiveEval(currentAnalysis);
       return;
     }
+    if (reviewingPosition) return; // The review effect already requests a deeper evaluation.
 
-    let active = true;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
-      try {
-        const res = await analyzePositionStockfish(fen, 8);
-        if (active && res) {
-          setLiveEval(res);
-        }
-      } catch (_) {}
+      const result = await analyzePositionStockfish(currentFen, 8, controller.signal);
+      if (!controller.signal.aborted && result) setLiveEval(result);
     }, 250);
 
     return () => {
-      active = false;
+      controller.abort();
       clearTimeout(timer);
     };
-  }, [showEvalBar, currentViewIndex, historySnapshots, moveAnalyses]);
-
-  const isGameOver = gameStatus === 'checkmate' || gameStatus === 'stalemate' || gameStatus === 'resigned' || gameStatus === 'draw' || insufficientMaterial || timeoutWinner !== null;
+  }, [showEvalBar, currentFen, currentAnalysis, reviewingPosition]);
 
   useEffect(() => {
-    if (!isViewingHistory && !isGameOver) return;
+    if (!reviewingPosition || !currentFen || (currentAnalysis && (!previousFen || currentClassification))) return;
 
-    let isMounted = true;
-
+    const controller = new AbortController();
+    const { signal } = controller;
     const analyzeCurrentView = async () => {
-      const snap = historySnapshots[currentViewIndex];
-      const prevSnap = historySnapshots[currentViewIndex - 1];
+      const current = currentAnalysis ?? await analyzePositionStockfish(currentFen, 10, signal);
+      if (!current || signal.aborted) return;
 
-      if (!snap || !snap.fen) return;
+      const previous = previousAnalysis ?? (previousFen
+        ? await analyzePositionStockfish(previousFen, 10, signal)
+        : null);
+      if (signal.aborted) return;
 
-      const currAnalysis = moveAnalyses[currentViewIndex]?.eval;
-
-      let fetchedCurrAnalysis: PositionAnalysis | null | undefined = currAnalysis;
-      if (!fetchedCurrAnalysis) {
-        fetchedCurrAnalysis = await analyzePositionStockfish(snap.fen, 10);
-        if (isMounted && fetchedCurrAnalysis) {
-          setMoveAnalyses(prev => ({ ...prev, [currentViewIndex]: { eval: fetchedCurrAnalysis! } }));
-        }
-      }
-
-      if (currentViewIndex > 0 && prevSnap && prevSnap.fen && fetchedCurrAnalysis) {
-        let prevAnalysis: PositionAnalysis | null | undefined = moveAnalyses[currentViewIndex - 1]?.eval;
-        if (!prevAnalysis) {
-          prevAnalysis = await analyzePositionStockfish(prevSnap.fen, 10);
-          if (isMounted && prevAnalysis) {
-            setMoveAnalyses(prev => ({ ...prev, [currentViewIndex - 1]: { ...prev[currentViewIndex - 1], eval: prevAnalysis! } }));
-          }
-        }
-
-        if (isMounted && prevAnalysis && !moveAnalyses[currentViewIndex]?.classification) {
-          const isWhiteMove = currentViewIndex % 2 === 1;
-          const classification = classifyMove(
-            prevAnalysis.evaluation, prevAnalysis.mate,
-            fetchedCurrAnalysis.evaluation, fetchedCurrAnalysis.mate,
-            isWhiteMove
-          );
-          const coachComment = generateCoachComment(classification, isWhiteMove);
-          setMoveAnalyses(prev => ({
-            ...prev,
-            [currentViewIndex]: {
-              ...prev[currentViewIndex],
-              classification,
-              coachComment
-            }
-          }));
-        }
-      }
+      const classification = previous && classifyMove(
+        previous.evaluation, previous.mate,
+        current.evaluation, current.mate,
+        currentViewIndex % 2 === 1
+      );
+      if (currentAnalysis && !previous) return;
+      // Commit the two evaluations together so the effect doesn't cancel its own second request.
+      setMoveAnalyses(prev => ({
+        ...prev,
+        ...(previous ? { [currentViewIndex - 1]: { ...prev[currentViewIndex - 1], eval: previous } } : {}),
+        [currentViewIndex]: {
+          ...prev[currentViewIndex],
+          eval: current,
+          ...(classification ? { classification, coachComment: generateCoachComment(classification, currentViewIndex % 2 === 1) } : {}),
+        },
+      }));
     };
 
-    analyzeCurrentView();
-    return () => { isMounted = false; };
-  }, [currentViewIndex, isViewingHistory, isGameOver, historySnapshots, moveAnalyses]);
+    void analyzeCurrentView();
+    return () => controller.abort();
+  }, [currentViewIndex, reviewingPosition, currentFen, previousFen, currentAnalysis, previousAnalysis, currentClassification]);
 
   useEffect(() => {
     if (isGameOver && mode === 'computer' && !ratingUpdatedRef.current) {
@@ -595,37 +574,36 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
     },
     [board, selected, currentTurn, castlingRights, enPassantTarget, isGameOver, isViewingHistory, mode, executeMove]
   );
-  const startFullGameReview = async () => {
-    setOverlayContent('analyzing');
-    let updatedAnalyses = { ...moveAnalyses };
+  const reviewRequestRef = useRef<AbortController | null>(null);
+  useEffect(() => () => reviewRequestRef.current?.abort(), []);
 
-    // Batch requests to fetch missing analyses without obliterating API completely
-    const fetchEval = async (fen: string, index: number) => {
-      const res = await analyzePositionStockfish(fen, 10);
-      return { index, res };
+  const startFullGameReview = async () => {
+    reviewRequestRef.current?.abort();
+    const controller = new AbortController();
+    reviewRequestRef.current = controller;
+    const { signal } = controller;
+    setOverlayContent('analyzing');
+    const updatedAnalyses = { ...moveAnalyses };
+    const remaining = historySnapshots.flatMap(({ fen }, index) =>
+      updatedAnalyses[index]?.eval ? [] : [{ fen, index }]
+    );
+    let completed = 0;
+    let nextIndex = 0;
+    setReviewProgress({ current: 0, total: remaining.length });
+
+    const analyzeRemaining = async () => {
+      while (!signal.aborted && nextIndex < remaining.length) {
+        const { fen, index } = remaining[nextIndex++];
+        const result = await analyzePositionStockfish(fen, 10, signal);
+        if (signal.aborted) return;
+        if (result) updatedAnalyses[index] = { ...updatedAnalyses[index], eval: result };
+        setReviewProgress({ current: ++completed, total: remaining.length });
+      }
     };
 
-    const promises = [];
-    for (let i = 0; i < historySnapshots.length; i++) {
-      if (!updatedAnalyses[i]?.eval) {
-        promises.push(fetchEval(historySnapshots[i].fen, i));
-      }
-    }
-
-    let completed = 0;
-    const parallelTasks = promises.map(p => p.then(data => {
-      completed++;
-      setReviewProgress({ current: completed, total: promises.length });
-      return data;
-    }));
-
-    const results = await Promise.all(parallelTasks);
-
-    for (const r of results) {
-      if (r.res) {
-        updatedAnalyses[r.index] = { ...updatedAnalyses[r.index], eval: r.res };
-      }
-    }
+    await Promise.all(Array.from({ length: Math.min(4, remaining.length) }, analyzeRemaining));
+    if (signal.aborted) return;
+    reviewRequestRef.current = null;
 
     let whiteStats = { brilliant: 0, great: 0, book: 0, best: 0, excellent: 0, good: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0, total: 0, wpSum: 0 };
     let blackStats = { brilliant: 0, great: 0, book: 0, best: 0, excellent: 0, good: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0, total: 0, wpSum: 0 };
@@ -684,6 +662,8 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
   };
 
   const resetGame = () => {
+    reviewRequestRef.current?.abort();
+    reviewRequestRef.current = null;
     const newGameId = Math.random().toString(36).substring(2, 9);
     setGameId(newGameId);
     setBoard(createInitialBoard(newGameId));
@@ -1007,7 +987,12 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
                 >
                   {/* Close Button */}
                   <button
-                    onClick={() => setHideWinnerCard(true)}
+                    onClick={() => {
+                      reviewRequestRef.current?.abort();
+                      reviewRequestRef.current = null;
+                      setOverlayContent('result');
+                      setHideWinnerCard(true);
+                    }}
                     className="absolute top-4 right-4 z-20 p-2 rounded-full skeuo-btn text-muted-foreground hover:text-foreground transition-colors"
                   >
                     <X className="w-4 h-4" />
