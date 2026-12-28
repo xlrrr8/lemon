@@ -12,7 +12,7 @@ const Play = () => {
     const level = parseInt(searchParams.get('level') || '5', 10);
     
     return (
-        <div className="h-[100dvh] max-h-[100dvh] w-screen bg-background flex flex-col items-center justify-center p-1 sm:p-2.5 relative overflow-hidden transition-colors duration-300">
+        <div className="play-page h-[100dvh] max-h-[100dvh] w-screen bg-background flex flex-col items-center justify-center p-1 sm:p-2.5 relative overflow-hidden transition-colors duration-300">
 
             <Link to="/" className="hidden md:flex absolute top-3 left-4 items-center gap-2 text-muted-foreground hover:text-foreground transition-colors z-50">
                 <ArrowLeft className="w-4 h-4" />
