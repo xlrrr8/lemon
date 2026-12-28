@@ -1,54 +1,59 @@
 import type { PieceColor, PieceType } from '@/lib/chess';
 
-// Coordinates include the padding around each piece within a 160-unit square.
+// Club pieces share the same viewBox, including the margin inside each square.
+const shade = { fill: '#572900', fillOpacity: 0.12, stroke: 'none' };
 const artwork = {
   pawn: (
-    <g transform="translate(80 80) scale(.31) translate(-295 -320)" strokeWidth="8">
-      <path d="M247 300 C242 390 187 403 178 468 Q174 496 198 496 H392 Q417 496 412 468 C403 403 348 390 343 300Z" />
-      <path d="M244 246 C217 250 210 289 240 302 C268 316 321 317 350 302 C380 289 373 250 346 246Z" />
-      <ellipse cx="294" cy="206" rx="64" ry="63" />
-    </g>
+    <>
+      <path d="M66 85 Q63 105 41 127 H119 Q97 105 94 85Z" />
+      <path {...shade} d="M86 87 H92 Q96 107 115 125 H101 Q88 106 86 87Z" />
+      <circle cx="80" cy="52" r="23" />
+      <rect x="55" y="72" width="50" height="14" rx="7" />
+      <rect x="34" y="125" width="92" height="14" rx="7" />
+    </>
   ),
   rook: (
     <>
-      <path d="M52 48 H108 V100 Q108 106 115 111 V122 H45 V111 Q52 106 52 100Z" />
-      <path d="M40 26 Q40 20 46 20 H54 Q60 20 60 26 V32 H70 V25 Q70 20 76 20 H84 Q90 20 90 25 V32 H100 V26 Q100 20 106 20 H114 Q120 20 120 26 V41 Q120 52 108 52 H52 Q40 52 40 41Z" />
-      <rect x="34" y="117" width="92" height="23" rx="11" />
-      <path fill="#502500" fillOpacity=".14" stroke="none" d="M96 54 H106 V101 Q106 108 113 112 V115 H103 Q96 110 96 101Z M99 119 H115 A9 9 0 0 1 115 138 H99 Q109 129 99 119Z" />
+      <path d="M51 65 Q52 96 38 125 H122 Q108 96 109 65Z" />
+      <path {...shade} d="M96 68 H107 Q107 96 119 122 H105 Q93 95 96 68Z" />
+      <path d="M34 30 H58 V44 H68 V30 H92 V44 H102 V30 H126 V55 Q126 66 115 66 H45 Q34 66 34 55Z" />
     </>
   ),
   knight: (
     <>
-      <path d="M63 42 Q57 18 71 31 Q75 11 87 36 C128 54 143 108 128 135 Q125 141 118 141 H56 C32 141 45 105 62 94 Q76 84 77 76 C61 84 57 78 47 87 C36 97 16 81 29 68Z" />
-      <path fill="#502500" fillOpacity=".14" stroke="none" d="M89 44 C125 64 141 116 124 137 H92 C121 112 116 68 89 44Z" />
-      <path fill="none" strokeWidth="2.5" d="M88 45 Q132 87 113 132 M40 89 L47 81" />
-      <path fill="#101116" stroke="none" d="M59 53 Q66 44 70 52 Q66 61 59 53Z" />
-      <circle cx="36" cy="76" r="2.4" stroke="none" fill="#101116" />
+      <path d="M72 25 C117 24 148 70 118 118 L105 100Z" />
+      <path d="M43 126 C46 93 76 90 81 62 C73 79 58 70 50 82
+        C43 94 26 84 28 72 Q28 68 33 62 L51 36 Q55 31 60 29
+        C53 8 62 9 68 23 C65 9 76 8 80 29
+        C132 50 110 104 119 126Z" />
+      <path {...shade} d="M81 32 C128 52 110 103 116 123 H99 C109 89 111 55 81 32Z" />
+      <path fill="#0b0d12" stroke="none" d="M53 50 Q55 44 63 44 Q60 50 53 50Z M36 86 L41 80 L39 87Z" />
     </>
   ),
   bishop: (
     <>
-      <path d="M62 98 C39 66 56 48 72 35 A10 10 0 1 1 88 35 C104 48 121 66 98 98Z" />
-      <path fill="#502500" fillOpacity=".14" stroke="none" d="M89 39 Q119 69 96 94 L84 92 Q106 68 89 39Z" />
-      <path d="M69 79 L92 48" strokeWidth="3" />
-      <path d="M60 108 Q48 93 80 93 Q112 93 100 108Z" />
-      <path d="M80 107 C53 107 32 115 40 133 C48 149 75 133 59 122 Q72 121 80 115 Q88 121 101 122 C85 133 112 149 120 133 C128 115 107 107 80 107Z" />
+      <path d="M46 126 C23 88 50 63 73 34 A13 13 0 1 1 87 34
+        L101 51 L75 86 Q73 91 79 90 L106 57 Q140 99 114 126Z" />
+      <path {...shade} d="M113 71 Q134 99 111 124 H97 Q119 98 113 71Z" />
     </>
   ),
   queen: (
     <>
-      <path d="M44 112 L30 60 L58 88 L52 45 L71 84 L80 36 L89 84 L108 45 L102 88 L130 60 L116 112Z" />
-      {[30, 52, 80, 108, 130].map((x, i) => (
-        <circle key={x} cx={x} cy={[57, 43, 35, 43, 57][i]} r="9.5" />
+      <path d="M39 125 L22 52 L49 73 L46 37 L68 67 L80 27 L92 67 L114 37 L111 73 L138 52 L121 125Z" />
+      <path {...shade} d="M133 61 L119 122 H99Z" />
+      {[[22, 51], [47, 36], [80, 27], [113, 36], [138, 51]].map(([x, y]) => (
+        <circle key={x} cx={x} cy={y} r="10.5" />
       ))}
-      <path fill="#502500" fillOpacity=".14" stroke="none" d="M125 71 L115 106 L103 102Z" />
     </>
   ),
   king: (
     <>
-      <path fillRule="evenodd" d="M44 112 L42 105 C-1 80 37 29 73 65 V52 L76 46 V34 H68 V25 H76 V14 H84 V25 H92 V34 H84 V46 L87 52 V65 C123 29 161 80 118 105 L116 112Z
-        M68 94 C74 60 30 71 55 97Z M92 94 C86 60 130 71 105 97Z" />
-      <path fill="#502500" fillOpacity=".14" stroke="none" d="M116 59 Q146 80 114 105 L106 102 Q132 86 116 59Z" />
+      <path fillRule="evenodd" d="M39 126 C-10 77 21 39 57 55 Q59 43 73 39
+        V33 H61 V20 H73 V10 H87 V20 H99 V33 H87 V39 Q101 43 103 55
+        C139 39 170 77 121 126Z
+        M69 108 C69 84 46 69 40 77 C33 85 55 103 69 108Z
+        M91 108 C91 84 114 69 120 77 C127 85 105 103 91 108Z" />
+      <path {...shade} d="M130 58 Q157 78 119 123 H108 Q143 84 130 58Z" />
     </>
   ),
 };
@@ -63,15 +68,11 @@ export function PieceArt({ type, color, className = 'w-full h-full' }: PieceArtP
   return (
     <svg viewBox="0 0 160 160" role="img" aria-label={`${color} ${type}`}
       className={`pointer-events-none ${className}`}
-      fill={color === 'white' ? '#f9e8cf' : '#ff900b'}
-      stroke="#0b0d12" strokeWidth="3.8" strokeLinejoin="round" strokeLinecap="round">
+      fill={color === 'white' ? '#ffefcf' : '#ff900b'}
+      stroke="#09090b" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
       {artwork[type]}
-      {(type === 'queen' || type === 'king') && (
-        <g transform={type === 'king' ? 'translate(0 5)' : undefined}>
-          <path d="M40 120 C21 93 139 93 120 120Z" />
-          <path d="M46 138 C29 136 32 118 47 116 Q80 110 113 116 C128 118 131 136 114 138 Q80 142 46 138Z" />
-          <path fill="#502500" fillOpacity=".14" stroke="none" d="M103 117 Q135 122 113 136 L97 137 Q113 128 103 117Z" />
-        </g>
+      {type !== 'pawn' && (
+        <path d="M31 145 Q24 145 27 135 C31 112 129 112 133 135 Q136 145 129 145Z" />
       )}
     </svg>
   );
