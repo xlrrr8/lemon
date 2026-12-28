@@ -872,10 +872,10 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
 
   const boardSize = isReviewPageActive 
     ? 'min(50vw, calc(100dvh - 165px), 640px)' 
-    : 'min(calc(100cqw - 48px), calc(100dvh - 150px), 760px)';
+    : 'var(--phone-board, min(calc(100cqw - 48px), calc(100dvh - 150px), 760px))';
 
   return (
-    <div className={`grid grid-cols-1 w-full mx-auto px-2 sm:px-4 transition-all duration-500 ease-in-out ${
+    <div className={`${isReviewPageActive ? '' : 'play-grid'} grid grid-cols-1 w-full mx-auto px-2 sm:px-4 transition-all duration-500 ease-in-out ${
       isReviewPageActive 
         ? 'lg:grid-cols-[minmax(0,_1fr)_340px] gap-4 max-w-[1080px] items-center' 
         : 'lg:grid-cols-[240px_minmax(0,_1fr)_260px] xl:grid-cols-[260px_minmax(0,_1fr)_280px] gap-3 xl:gap-6 max-w-screen-2xl items-center'
@@ -943,7 +943,7 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
 
       {/* Mobile Timers & Players Row */}
       {!isReviewPageActive && (
-        <div className="flex lg:hidden flex-row gap-4 w-full px-2 mb-4">
+        <div className="phone-players flex lg:hidden flex-row gap-4 w-full px-2 mb-4">
           <div className={`rounded-xl flex-1 flex flex-col overflow-hidden skeuo-panel ${currentTurn === 'black' ? 'border-primary' : ''}`}>
             <div className={`px-3 py-2 border-b flex justify-between items-center ${currentTurn === 'black' ? 'border-primary/30 bg-primary/10' : 'border-border/50 bg-black/15'}`}>
                <div className="flex items-center gap-2">
@@ -989,7 +989,7 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
         style={{ containerType: 'inline-size' }}
       >
 
-        <div className="chess-board-shadow rounded-xl overflow-hidden border border-chess-board-border relative">
+        <div className="board-frame chess-board-shadow rounded-xl overflow-hidden border border-chess-board-border relative">
           {/* Game Over Score Card Overlay */}
           <AnimatePresence>
             {isGameOver && !hideWinnerCard && (
@@ -1227,7 +1227,7 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
             {/* File labels top */}
             <div className="flex items-center gap-1">
               {showEvalBar && <div className="hidden sm:block w-7 sm:w-8 mr-1 flex-shrink-0" />}
-              <div className="w-6 sm:w-7 flex-shrink-0" />
+              <div className="file-spacer w-6 sm:w-7 flex-shrink-0" />
               <div 
                 style={{ width: boardSize }} 
                 className="grid grid-cols-8 h-6 sm:h-7 flex-shrink-0"
@@ -1238,7 +1238,7 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
                   </div>
                 ))}
               </div>
-              <div className="w-6 sm:w-7 flex-shrink-0" />
+              <div className="file-spacer w-6 sm:w-7 flex-shrink-0" />
             </div>
 
             <div className="flex relative items-center gap-1">
@@ -1259,7 +1259,7 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
               {/* Ranks left (1-8 perfectly mapped to grid rows) */}
               <div 
                 style={{ height: boardSize }}
-                className="w-6 sm:w-7 grid grid-rows-8 flex-shrink-0"
+                className="rank-labels w-6 sm:w-7 grid grid-rows-8 flex-shrink-0"
               >
                 {displayRanks.map((r, i) => (
                   <div key={i} className="flex items-center justify-center text-xs sm:text-sm font-mono font-bold text-muted-foreground/60 select-none">
@@ -1275,7 +1275,7 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
                   width: boardSize,
                   height: boardSize
                 }}
-                className="relative chess-board-shadow rounded-lg overflow-hidden border border-chess-board-border bg-chess-dark select-none"
+                className="playing-surface relative chess-board-shadow rounded-lg overflow-hidden border border-chess-board-border bg-chess-dark select-none"
                 onContextMenu={(e) => e.preventDefault()}
                 onPointerDown={handleBoardPointerDown}
                 onPointerUp={handleBoardPointerUp}
@@ -1313,6 +1313,11 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
                           key={`${rowIdx}-${colIdx}`}
                           className="w-full h-full relative"
                         >
+                          {!isReviewPageActive && colIdx === colIndices[0] && (
+                            <span className="absolute z-10 top-0 left-px text-[8px] text-white/60 pointer-events-none sm:hidden">
+                              {RANKS[rowIdx]}
+                            </span>
+                          )}
                           <ChessSquare
                             piece={piece}
                             isLight={(rowIdx + colIdx) % 2 === 0}
@@ -1353,7 +1358,7 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
               {/* Ranks right (1-8 perfectly mapped to grid rows) */}
               <div 
                 style={{ height: boardSize }}
-                className="w-6 sm:w-7 grid grid-rows-8 flex-shrink-0"
+                className="rank-labels w-6 sm:w-7 grid grid-rows-8 flex-shrink-0"
               >
                 {displayRanks.map((r, i) => (
                   <div key={i} className="flex items-center justify-center text-xs sm:text-sm font-mono font-bold text-muted-foreground/60 select-none">
@@ -1366,7 +1371,7 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
             {/* File labels bottom */}
             <div className="flex items-center gap-1">
               {showEvalBar && <div className="hidden sm:block w-7 sm:w-8 mr-1 flex-shrink-0" />}
-              <div className="w-6 sm:w-7 flex-shrink-0" />
+              <div className="file-spacer w-6 sm:w-7 flex-shrink-0" />
               <div 
                 style={{ width: boardSize }} 
                 className="grid grid-cols-8 h-6 sm:h-7 flex-shrink-0"
@@ -1377,7 +1382,7 @@ const ChessBoard = ({ initialTime = 0, increment = 0, mode = 'human', level = 5 
                   </div>
                 ))}
               </div>
-              <div className="w-6 sm:w-7 flex-shrink-0" />
+              <div className="file-spacer w-6 sm:w-7 flex-shrink-0" />
             </div>
           </div>
         </div>
