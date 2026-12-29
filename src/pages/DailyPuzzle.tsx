@@ -28,64 +28,13 @@ import { fenToBoard, parseMoveAlgebraic, boardToFen } from '@/lib/engine';
 import { playChessSound, ChessSoundType, isSoundMuted, toggleSoundMuted } from '@/lib/sounds';
 
 
-// ─── Types ───────────────────────────────────────────────────────────────────
-
-interface LichessPuzzle {
-    puzzle: {
-        id: string;
-        rating: number;
-        themes: string[];
-        solution: string[]; // UCI moves like ['e2e4', 'd7d5']
-        initialPly: number;
-    };
-    game: {
-        id: string;
-        pgn: string;
-        clock: string;
-    };
-}
-
-interface PuzzleState {
-    fen: string;
-    board: Board;
-    currentTurn: PieceColor;
-    castlingRights: CastlingRights;
-    enPassantTarget: Position | null;
-    solution: string[]; // Full solution array
-    solutionIndex: number; // Which move in solution we expect next
-    playerColor: PieceColor;
-    puzzleId: string;
-    rating: number;
-    themes: string[];
-}
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function getTodaySeed(): number {
-    const now = new Date();
-    return now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
-}
+import { getDailyPuzzle, getTodaySeed, dayOffset, recordSolve, type PuzzleState } from './dailyPuzzleData';
 
 function formatTheme(theme: string): string {
     return theme
         .replace(/([A-Z])/g, ' $1')
         .replace(/^./, (s) => s.toUpperCase())
         .trim();
-}
-
-// Fetch a daily puzzle from Lichess
-async function fetchDailyPuzzle(): Promise<LichessPuzzle | null> {
-    try {
-        const res = await fetch('https://lichess.org/api/puzzle/daily', {
-            headers: { Accept: 'application/json' },
-        });
-        if (!res.ok) throw new Error('Lichess API failed');
-        const data = await res.json();
-        return data as LichessPuzzle;
-    } catch (e) {
-        console.error('Failed to fetch puzzle:', e);
-        return null;
-    }
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -119,7 +68,7 @@ const DailyPuzzle = () => {
     const [isFlipped, setIsFlipped] = useState(false);
     const [isMuted, setIsMuted] = useState(isSoundMuted());
 
-    const puzzleRef = useRef<LichessPuzzle | null>(null);
+
     const [animatingMoves, setAnimatingMoves] = useState<Array<{ from: Position; to: Position; pieceId: string }>>([]);
     const animTimeoutRef = useRef<number | null>(null);
 
@@ -146,28 +95,15 @@ const DailyPuzzle = () => {
         setSolutionIndex(0);
         setShowSolvedOverlay(true);
 
-        const data = await fetchDailyPuzzle();
-        if (!data) {
-            setStatus('error');
-            return;
-        }
-
-        puzzleRef.current = data;
-
-        const parsed = parsePuzzleFromLichess(data);
-        if (!parsed) {
-            setStatus('error');
-            return;
-        }
-
+        const parsed = await getDailyPuzzle();
         const { board: initialBoard, currentTurn: ct, castlingRights: cr, enPassantTarget: ep } = parsed.boardState;
 
         setBoard(initialBoard);
         setCurrentTurn(ct);
         setCastlingRights(cr);
         setEnPassantTarget(ep);
-        setPuzzleState(parsed.puzzleState);
-        setIsFlipped(parsed.puzzleState.playerColor === 'black');
+        setPuzzleState(parsed);
+        setIsFlipped(parsed.playerColor === 'black');
         setSolutionIndex(0);
         setGameStatus('playing');
         setStatus('playing');
@@ -176,59 +112,6 @@ const DailyPuzzle = () => {
     useEffect(() => {
         loadPuzzle();
     }, [loadPuzzle]);
-
-    // ── Parse puzzle from Lichess data ───────────────────────────────────────
-    // Lichess puzzle format:
-    //   - PGN contains the full game including the opponent's setup move
-    //   - initialPly is the ply BEFORE the setup move  
-    //   - To get the puzzle position, replay the ENTIRE PGN
-    //   - solution[0] is the PLAYER's first correct move
-    //   - solution[1] is the opponent's response, etc.
-
-    function parsePuzzleFromLichess(data: LichessPuzzle): {
-        boardState: ReturnType<typeof fenToBoard>;
-        puzzleState: PuzzleState;
-    } | null {
-        try {
-            const chess = new Chess();
-
-            try {
-                chess.loadPgn(data.game.pgn);
-            } catch (e) {
-                console.error("Failed to load PGN into chess.js:", data.game.pgn, e);
-                return null;
-            }
-
-            // The PGN already includes the opponent's setup move.
-            // The final position after the PGN is where the puzzle begins.
-            // solution[0] is the player's first correct move from this position.
-            const currentFen = chess.fen();
-            const state = fenToBoard(currentFen);
-
-            // The player color is the side to move in the final PGN position
-            const playerColor = state.currentTurn;
-
-            return {
-                boardState: state,
-                puzzleState: {
-                    fen: currentFen,
-                    board: state.board,
-                    currentTurn: state.currentTurn,
-                    castlingRights: state.castlingRights,
-                    enPassantTarget: state.enPassantTarget,
-                    solution: data.puzzle.solution,
-                    solutionIndex: 0,
-                    playerColor,
-                    puzzleId: data.puzzle.id,
-                    rating: data.puzzle.rating,
-                    themes: data.puzzle.themes,
-                },
-            };
-        } catch (e) {
-            console.error('Failed to parse puzzle:', e);
-            return null;
-        }
-    }
 
     // ── Play opponent move (automated) ───────────────────────────────────────
     // Takes FEN directly to avoid stale closure issues
@@ -482,14 +365,15 @@ const DailyPuzzle = () => {
         const today = getTodaySeed();
         const alreadySolved = localStorage.getItem('puzzle_solved_date') === String(today);
         if (!alreadySolved) {
-            const newStreak = streak + 1;
+            const yesterday = getTodaySeed(dayOffset(new Date(), -1));
+            const newStreak = Number(localStorage.getItem('puzzle_solved_date')) === yesterday ? streak + 1 : 1;
             const newBest = Math.max(newStreak, bestStreak);
             setStreak(newStreak);
             setBestStreak(newBest);
             setSolvedToday(true);
             localStorage.setItem('puzzle_streak', String(newStreak));
             localStorage.setItem('puzzle_best_streak', String(newBest));
-            localStorage.setItem('puzzle_solved_date', String(today));
+            recordSolve(today);
         }
 
     }
@@ -645,7 +529,7 @@ const DailyPuzzle = () => {
                                 <div className="flex gap-3 mb-5 flex-wrap">
                                     <div className="flex-1 bg-muted/30 rounded-2xl px-4 py-3.5 text-center border border-border/60">
                                         <p className="text-xs uppercase font-bold tracking-wider text-muted-foreground/75 mb-1">Rating</p>
-                                        <p className="text-3xl font-mono font-bold font-display text-primary">{puzzleState.rating}</p>
+                                        <p className="text-3xl font-mono font-bold font-display text-primary">{puzzleState.rating ?? '—'}</p>
                                     </div>
                                     <div className="flex-1 bg-muted/30 rounded-2xl px-4 py-3.5 text-center border border-border/60">
                                         <p className="text-xs uppercase font-bold tracking-wider text-muted-foreground/75 mb-1">Moves</p>

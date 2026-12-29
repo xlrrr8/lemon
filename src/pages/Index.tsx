@@ -1,359 +1,165 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Swords, Brain, Crown, ArrowRight, User, Flame, Play, Zap, Clock, Target } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowRight, ArrowUpRight, Check, Crown, Sun, User } from 'lucide-react';
+import { PieceArt } from '@/components/PieceArt';
 import { ThemeSwitcher } from '@/components/ThemeSwitcher';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { dayOffset, getDailyPuzzle, getTodaySeed, solvedDates, type PuzzleState } from './dailyPuzzleData';
 
-const Index = () => {
-  const [compTime, setCompTime] = useState(0);
-  const [compLevel, setCompLevel] = useState(4);
-  const [isSignedIn, setIsSignedIn] = useState(false);
+const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const mates = ['Mate in one', 'Mate in two', 'Mate in three', 'Mate in four', 'Mate in five'];
 
-  const [selectedOnlineTime, setSelectedOnlineTime] = useState<{ t: number, inc: number } | null>({ t: 10, inc: 0 });
-
+function PuzzlePreview({ puzzle }: { puzzle: PuzzleState | null }) {
+  const pieces = puzzle?.boardState.board.flat() ?? [];
+  if (puzzle?.playerColor === 'black') pieces.reverse();
   return (
-    <div className="relative flex flex-col h-[100dvh] max-h-[100dvh] overflow-hidden bg-background text-foreground select-none">
-      {/* Matte Dark Chess Board & Pieces Background */}
-      <div className="pointer-events-none absolute inset-0 bg-background overflow-hidden transition-colors duration-300">
-        {/* Chess Board Pattern Background */}
-        <div
-          className="absolute inset-0 opacity-[0.35]"
-          style={{
-            backgroundImage: `conic-gradient(hsl(var(--chess-light-square)) 90deg, hsl(var(--chess-dark-square)) 90deg 180deg, hsl(var(--chess-light-square)) 180deg 270deg, hsl(var(--chess-dark-square)) 270deg)`,
-            backgroundSize: `80px 80px`,
-            backgroundPosition: `center top`,
-            maskImage: `radial-gradient(ellipse at top, black 30%, transparent 80%)`,
-            WebkitMaskImage: `radial-gradient(ellipse at top, black 30%, transparent 80%)`,
-          }}
-        ></div>
-        <div className="absolute inset-x-0 bottom-0 h-64 bg-[linear-gradient(180deg,rgba(0,0,0,0),hsl(var(--background))_55%,hsl(var(--background))_100%)] transition-colors duration-300"></div>
-      </div>
+    <Link to="/puzzle" aria-label="Open puzzle board" aria-busy={!puzzle}
+      className="grid aspect-square w-full grid-cols-8 grid-rows-8 overflow-hidden rounded-[3.5%] ring-1 ring-white/25 transition hover:ring-orange-400">
+      {Array.from({ length: 64 }, (_, i) => {
+        const piece = pieces[i];
+        return (
+          <div key={i} className={(i + Math.floor(i / 8)) % 2 ? 'bg-chess-dark' : 'bg-chess-light'}>
+            {piece && <PieceArt type={piece.type} color={piece.color} />}
+          </div>
+        );
+      })}
+    </Link>
+  );
+}
 
-      <main className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col justify-between px-6 py-4 sm:px-10 sm:py-5 lg:px-12 lg:py-6 z-10 overflow-hidden">
-        <header className="flex items-center justify-between relative z-10 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-orange-400/30 bg-orange-500/15 text-orange-300 shadow-md">
-              <Crown className="h-5 w-5" />
-            </div>
-            <p className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground font-display">Orange.</p>
-          </div>
-          <div className="flex items-center gap-3 sm:gap-4">
-            <ThemeSwitcher />
-            {isSignedIn && (
-              <Link
-                to="/profile"
-                className="flex items-center gap-2.5 rounded-full pl-1.5 pr-3.5 py-1 text-sm sm:text-base font-bold text-foreground transition hover:border-primary/40 hover:bg-card/60 group skeuo-btn"
-              >
-                <div className="relative">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted/50 text-muted-foreground group-hover:text-primary transition-colors">
-                    <User className="h-4 w-4" />
-                  </div>
-                  <div className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-card bg-primary"></div>
-                </div>
-                <span className="tracking-tight">Aaryan K.</span>
-              </Link>
-            )}
-            <button
-              onClick={() => setIsSignedIn(!isSignedIn)}
-              className="skeuo-btn rounded-full px-4 sm:px-5 py-2 text-sm sm:text-base font-semibold text-foreground transition hover:text-orange-300"
-            >
-              {isSignedIn ? 'Sign Out' : 'Sign In'}
+function Week({ now, history }: { now: Date; history: Set<number> }) {
+  const today = (now.getDay() + 6) % 7;
+  return (
+    <ol aria-label="Puzzles solved this week" className="my-5 flex justify-between md:my-[8%]">
+      {days.map((day, i) => {
+        const solved = history.has(getTodaySeed(dayOffset(now, i - today)));
+        return (
+          <li key={day} aria-current={i === today ? 'date' : undefined}
+            className="flex flex-col items-center gap-1 text-xs font-medium md:gap-2 md:text-[clamp(13px,1.35vw,19px)]">
+            <span className={`grid size-7 place-items-center rounded-full md:size-[clamp(28px,3.4vw,46px)] ${
+              solved ? 'bg-[#ff8000] text-black' : i === today ? 'border-2 border-[#ff8000]' : 'border-2 border-white/35'
+            }`}>
+              {solved && <Check className="size-3/5" strokeWidth={3} />}
+            </span>
+            {day}<span className="sr-only">{solved ? ' solved' : ' incomplete'}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function GameSetup({ open, onChange }: { open: boolean; onChange: (value: boolean) => void }) {
+  const [mode, setMode] = useState('computer');
+  const [time, setTime] = useState(0);
+  const [level, setLevel] = useState(4);
+  const option = (active: boolean) => `rounded-xl border px-1 py-3 text-sm font-semibold transition hover:border-orange-400 ${
+    active ? 'border-orange-400 bg-orange-500/10 text-orange-400' : 'border-white/20'
+  }`;
+  return (
+    <Dialog open={open} onOpenChange={onChange}>
+      <DialogContent aria-describedby={undefined} className="max-h-[92dvh] w-[94%] overflow-y-auto rounded-2xl">
+        <DialogHeader><DialogTitle className="text-2xl">New game</DialogTitle></DialogHeader>
+        <div className="grid grid-cols-2 gap-2">
+          {['computer', 'human'].map(m => (
+            <button key={m} aria-pressed={mode === m} className={option(mode === m)} onClick={() => setMode(m)}>
+              {m === 'computer' ? 'Computer' : 'Pass & play'}
             </button>
+          ))}
+        </div>
+        <fieldset>
+          <legend className="mb-2 font-semibold">Time per player</legend>
+          <div className="grid grid-cols-4 gap-2">
+            {[0, 1, 3, 10].map(t => (
+              <button key={t} aria-pressed={time === t} className={option(time === t)} onClick={() => setTime(t)}>
+                {t ? t + ' min' : 'Untimed'}
+              </button>
+            ))}
           </div>
+        </fieldset>
+        {mode === 'computer' && (
+          <fieldset>
+            <legend className="mb-2 font-semibold">Difficulty</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {['Squire', 'Knight', 'Warlord', 'Grandmaster'].map((name, i) => {
+                const value = i * 3 + 1;
+                return <button key={name} aria-pressed={level === value} className={option(level === value)}
+                  onClick={() => setLevel(value)}>{name}</button>;
+              })}
+            </div>
+          </fieldset>
+        )}
+        <Link to={`/play?mode=${mode}&time=${time}&level=${level}`}
+          className="rounded-full bg-[#ff8000] py-3 text-center font-bold text-black hover:bg-orange-400">Start game</Link>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function Index() {
+  const [setup, setSetup] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  const [puzzle, setPuzzle] = useState<PuzzleState | null>(null);
+  const history = solvedDates();
+  const solved = history.has(getTodaySeed(now));
+
+  useEffect(() => {
+    let active = true;
+    getDailyPuzzle().then(data => { if (active) setPuzzle(data); });
+    const midnight = window.setTimeout(() => setNow(new Date()), dayOffset(now, 1).getTime() - Date.now() + 50);
+    return () => { active = false; window.clearTimeout(midnight); };
+  }, [now]);
+
+  const mate = puzzle?.themes.find(t => /^mateIn[1-5]$/.test(t));
+  const title = mate ? mates[Number(mate.slice(-1)) - 1] : 'Best move';
+  return (
+    <div className="min-h-dvh bg-background font-display text-[#faf8f4]">
+      <div className="mx-auto w-[92%] max-w-[1320px]">
+        <header className="flex h-[clamp(66px,8vw,104px)] items-center justify-between border-b border-white/25">
+          <Link to="/" className="flex items-center gap-1.5 text-[clamp(24px,3.65vw,48px)] font-bold tracking-[-0.06em] md:gap-3">
+            <Crown className="size-[1.1em] text-[#ff8000]" /><span>Orange<span className="text-[#ff8000]">.</span></span>
+          </Link>
+          <nav className="flex items-center gap-2 text-sm font-semibold min-[480px]:gap-5 md:gap-8 md:text-[clamp(16px,1.55vw,22px)]">
+            <button className="hidden hover:text-orange-400 min-[480px]:block" onClick={() => setSetup(true)}>Play</button>
+            <Link className="hidden hover:text-orange-400 min-[580px]:block" to="/puzzle">Puzzles</Link>
+            <div className="relative grid size-10 place-items-center [&_button]:absolute [&_button]:inset-0 [&_button]:opacity-0 focus-within:ring-2">
+              <Sun className="pointer-events-none size-6 text-[#ff8000] md:size-8" />
+              <ThemeSwitcher />
+            </div>
+            {signedIn && <Link to="/profile" aria-label="Profile"><User /></Link>}
+            <button onClick={() => setSignedIn(!signedIn)} className="rounded-xl border border-white/70 px-3 py-2 hover:border-orange-400 md:px-5">
+              {signedIn ? 'Sign out' : 'Sign in'}
+            </button>
+          </nav>
         </header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 my-auto items-center relative z-10">
-          
-          {/* Left Column - Hero Content & Stats */}
-          <div className="lg:col-span-5 flex flex-col justify-center gap-5 lg:gap-7">
-            <div className="flex flex-col items-start gap-4 lg:gap-5 text-left">
-              <p className="inline-flex items-center gap-2 rounded-full border border-orange-500/30 bg-orange-500/10 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-orange-200">
-                <Flame className="h-3.5 w-3.5" />
-                The New Standard Of Chess
-              </p>
-              <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold leading-[0.95] tracking-tight text-foreground font-display">
-                Play beautiful <br/><span className="text-orange-400">chess.</span>
-              </h1>
-              <p className="text-base sm:text-lg text-muted-foreground max-w-[440px] leading-relaxed">
-                Orange is built for pure competition: clean visuals, precise clocks, intelligent matchmaking, and a board that keeps your focus on the next move.
-              </p>
-            </div>
-
-            <div className="grid w-full grid-cols-3 gap-4 pt-4 border-t border-border/50">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-xs font-medium text-muted-foreground uppercase tracking-widest">Online</span>
-                <span className="text-2xl sm:text-3xl font-bold text-foreground font-display">18.4K</span>
+        <main className="mx-auto grid max-w-[490px] items-center gap-5 py-5 md:min-h-[calc(100svh-clamp(66px,8vw,104px))] md:max-w-[min(100%,max(740px,155svh))] md:grid-cols-2 md:gap-[3.5%] md:py-9">
+          <PuzzlePreview puzzle={puzzle} />
+          <div>
+            <section className="rounded-[24px] border border-white/20 bg-card p-[6%] md:rounded-[clamp(20px,2.6vw,38px)] md:p-[7%]">
+              <div className="flex items-center gap-3 text-lg font-bold md:text-[clamp(20px,2.5vw,34px)]">
+                <Sun className="size-[1.45em] text-[#ff8000]" strokeWidth={1.7} />
+                {puzzle?.rating === null ? 'Practice puzzle' : 'Daily puzzle'}
               </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-xs font-medium text-muted-foreground uppercase tracking-widest">Today</span>
-                <span className="text-2xl sm:text-3xl font-bold text-foreground font-display">231K</span>
+              <div aria-live="polite">
+                <h1 className="mb-1 mt-[6%] text-[clamp(34px,10vw,50px)] leading-[1.06] tracking-[-0.05em] md:text-[clamp(38px,5.2vw,74px)]">{title}</h1>
+                <p className="text-lg font-medium leading-tight text-white/70 md:mt-3 md:text-[clamp(19px,2.5vw,34px)]">
+                  {puzzle ? puzzle.playerColor === 'white' ? 'White to move' : 'Black to move' : 'Loading puzzle…'}
+                </p>
               </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-xs font-medium text-muted-foreground uppercase tracking-widest">Queue</span>
-                <span className="text-2xl sm:text-3xl font-bold text-foreground font-display">3.8s</span>
-              </div>
-            </div>
+              <Week now={now} history={history} />
+              <Link to="/puzzle" className="flex items-center justify-center gap-2 rounded-full bg-[#ff8000] py-[3.25%] text-xl font-bold leading-tight text-black hover:bg-orange-400 md:gap-4 md:text-[clamp(23px,2.65vw,36px)]">
+                {solved ? 'Replay puzzle' : 'Solve puzzle'} <ArrowUpRight className="size-[1em]" strokeWidth={2.5} />
+              </Link>
+            </section>
+            <button onClick={() => setSetup(true)} className="ml-[6%] mt-[5%] flex items-center gap-2 border-b-2 border-current pb-1 text-lg font-bold leading-tight hover:text-orange-400 md:text-[clamp(20px,2.35vw,32px)]">
+              Play a game <ArrowRight className="size-[1em]" />
+            </button>
           </div>
-
-          {/* Right Column - Bento Actions */}
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5 lg:gap-4 auto-rows-min">
-            
-            {isSignedIn && (
-              <Dialog>
-                <DialogTrigger asChild>
-                  <button className="sm:col-span-2 group overflow-hidden relative rounded-2xl p-4 sm:p-5 flex items-center justify-between text-left transition hover:border-orange-500/50 shadow-md skeuo-panel">
-                    <Swords className="absolute -right-6 -bottom-10 sm:right-[15%] sm:-top-10 h-48 w-48 rotate-[15deg] opacity-[0.03] text-foreground transition-all duration-300 group-hover:rotate-[10deg] group-hover:scale-110 group-hover:opacity-[0.05] pointer-events-none" />
-
-                    <div className="flex flex-col gap-1.5 relative z-10">
-                       <div className="flex items-center gap-2.5">
-                         <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-orange-500/25 bg-orange-500/10 text-orange-400">
-                            <Swords className="h-5 w-5" />
-                         </div>
-                         <span className="rounded-full border border-orange-500/20 bg-orange-500/5 px-2.5 py-0.5 text-[11px] font-bold text-orange-400/90 tracking-wide">COMPETITIVE</span>
-                       </div>
-                       <div className="mt-1">
-                         <p className="text-3xl sm:text-4xl font-bold text-foreground tracking-tight font-display">Play Online</p>
-                         <p className="text-sm text-muted-foreground mt-0.5 max-w-[320px]">Match instantly with players of your exact skill level.</p>
-                       </div>
-                    </div>
-                    <div className="hidden sm:flex rounded-full p-4 text-black transition-all duration-300 group-hover:scale-110 bg-primary relative z-10 shadow-md">
-                       <Play className="h-6 w-6 ml-0.5 fill-current" />
-                    </div>
-                  </button>
-                </DialogTrigger>
-
-                <DialogContent className="sm:max-w-xl bg-background border-border shadow-2xl rounded-3xl p-6 md:p-8 max-h-[90vh] overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full w-full text-foreground transition-all duration-300 skeuo-panel">
-                  <DialogHeader className="mb-4">
-                    <DialogTitle className="text-left text-3xl font-bold tracking-tight text-foreground font-display">Play Online</DialogTitle>
-                    <p className="text-base font-medium text-muted-foreground text-left">Choose your time control.</p>
-                  </DialogHeader>
-
-                  <div className="flex flex-col gap-5 w-full mt-1">
-                    <div className="space-y-3">
-                      <div className="flex items-center gap-2">
-                        <Zap className="w-4 h-4 text-orange-400" />
-                        <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Bullet</h4>
-                      </div>
-                      <div className="grid grid-cols-3 gap-3">
-                        {[
-                          { label: '1 min', t: 1, inc: 0 },
-                          { label: '1 + 1', t: 1, inc: 1 },
-                          { label: '2 + 1', t: 2, inc: 1 },
-                        ].map(({ label, t, inc }) => (
-                          <button
-                            key={label}
-                            onClick={() => setSelectedOnlineTime({ t, inc })}
-                            className={`py-3.5 px-3 rounded-xl border flex justify-center items-center transition-all duration-200 ${selectedOnlineTime?.t === t && selectedOnlineTime?.inc === inc ? 'border-orange-500/50 bg-orange-500/10 text-orange-400 ring-2 ring-orange-500/20' : 'border-border bg-card/50 text-foreground/80 hover:bg-muted font-medium'}`}
-                          >
-                            <span className="font-bold text-base">{label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-3">
-                      <div className="flex items-center gap-2">
-                        <Flame className="w-4 h-4 text-primary" />
-                        <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Blitz</h4>
-                      </div>
-                      <div className="grid grid-cols-3 gap-3">
-                        {[
-                          { label: '3 min', t: 3, inc: 0 },
-                          { label: '3 + 2', t: 3, inc: 2 },
-                          { label: '5 min', t: 5, inc: 0 },
-                          { label: '5 + 5', t: 5, inc: 5 },
-                          { label: '5 + 2', t: 5, inc: 2 },
-                        ].map(({ label, t, inc }) => (
-                          <button
-                            key={label}
-                            onClick={() => setSelectedOnlineTime({ t, inc })}
-                            className={`py-3.5 px-3 rounded-xl border flex justify-center items-center transition-all duration-200 ${selectedOnlineTime?.t === t && selectedOnlineTime?.inc === inc ? 'border-orange-500/50 bg-orange-500/10 text-orange-400 ring-2 ring-orange-500/20' : 'border-border bg-card/50 text-foreground/80 hover:bg-muted font-medium'}`}
-                          >
-                            <span className="font-bold text-base">{label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-3">
-                      <div className="flex items-center gap-2">
-                        <Clock className="w-4 h-4 text-emerald-500" />
-                        <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Rapid</h4>
-                      </div>
-                      <div className="grid grid-cols-3 gap-3">
-                        {[
-                          { label: '10 min', t: 10, inc: 0 },
-                          { label: '15 + 10', t: 15, inc: 10 },
-                          { label: '30 min', t: 30, inc: 0 },
-                          { label: '10 + 5', t: 10, inc: 5 },
-                          { label: '20 min', t: 20, inc: 0 },
-                          { label: '60 min', t: 60, inc: 0 },
-                        ].map(({ label, t, inc }) => (
-                          <button
-                            key={label}
-                            onClick={() => setSelectedOnlineTime({ t, inc })}
-                            className={`py-3.5 px-3 rounded-xl border flex justify-center items-center transition-all duration-200 ${selectedOnlineTime?.t === t && selectedOnlineTime?.inc === inc ? 'border-orange-500/50 bg-orange-500/10 text-orange-400 ring-2 ring-orange-500/20' : 'border-border bg-card/50 text-foreground/80 hover:bg-muted font-medium'}`}
-                          >
-                            <span className="font-bold text-base">{label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {selectedOnlineTime && (
-                      <Link to={`/play?time=${selectedOnlineTime.t}&inc=${selectedOnlineTime.inc}`} className="w-full mt-4">
-                        <button className="w-full py-4 rounded-xl font-bold text-lg text-white flex items-center justify-center gap-3 transition-all duration-200 skeuo-btn-primary">
-                          <Play className="w-5 h-5 fill-current" /> Start Match
-                        </button>
-                      </Link>
-                    )}
-                  </div>
-                </DialogContent>
-              </Dialog>
-            )}
-
-            <Dialog>
-              <DialogTrigger asChild>
-                <button className="group flex flex-col justify-between rounded-2xl p-4 sm:p-5 text-left transition hover:-translate-y-1 relative overflow-hidden min-h-[8.5rem] sm:min-h-[9rem] skeuo-panel">
-                  <div className="flex justify-start items-center gap-2.5 relative z-10 w-full">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-orange-500/25 bg-orange-500/10 text-orange-300">
-                      <Brain className="h-5 w-5" />
-                    </div>
-                    <span className="rounded-full border border-border/50 bg-background/50 px-2.5 py-0.5 text-[11px] font-bold text-muted-foreground tracking-wide uppercase">PRACTICE</span>
-                  </div>
-                  <Brain className="absolute -right-4 -top-2 h-32 w-32 rotate-[15deg] opacity-[0.03] text-foreground transition-all duration-300 group-hover:rotate-[10deg] group-hover:scale-110 group-hover:opacity-[0.05]" />
-
-                  <div className="relative z-10">
-                    <p className="text-2xl font-bold text-foreground font-display">Computer</p>
-                    <p className="text-sm text-muted-foreground mt-0.5">Adaptive AI sparring</p>
-                  </div>
-                  <ArrowRight className="absolute bottom-4 right-4 sm:bottom-5 sm:right-5 h-7 w-7 text-muted-foreground transition group-hover:translate-x-1 group-hover:text-orange-400" />
-                </button>
-              </DialogTrigger>
-
-              <DialogContent className="sm:max-w-xl bg-background border-border shadow-2xl rounded-3xl p-6 md:p-8 max-h-[90vh] overflow-y-auto text-foreground w-full transition-all duration-300 skeuo-panel">
-                <DialogHeader className="mb-4">
-                  <DialogTitle className="text-left text-3xl font-bold tracking-tight text-foreground font-display">Match Config</DialogTitle>
-                  <p className="text-base font-medium text-muted-foreground text-left">Set up your perfect local game.</p>
-                </DialogHeader>
-
-                <div className="flex flex-col gap-5 w-full mt-1">
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <Clock className="w-4 h-4 text-orange-400" />
-                      <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Time Control</h4>
-                    </div>
-                    <div className="grid grid-cols-4 gap-3">
-                      {[
-                        { t: 0, label: 'None', val: '∞' },
-                        { t: 1, label: 'Bullet', val: '1m' },
-                        { t: 3, label: 'Blitz', val: '3m' },
-                        { t: 10, label: 'Rapid', val: '10m' },
-                      ].map(({ t, label, val }) => (
-                        <button
-                          key={t}
-                          onClick={() => setCompTime(t)}
-                          className={`py-3.5 px-2 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all duration-200 ${compTime === t ? 'border-orange-500/50 bg-orange-500/10 text-orange-400 ring-2 ring-orange-500/20' : 'border-border bg-card/50 text-foreground/80 hover:bg-muted font-medium'}`}
-                        >
-                          <span className="text-lg font-black">{val}</span>
-                          <span className="text-xs uppercase font-bold text-muted-foreground/60 tracking-wider font-mono">{label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <Target className="w-4 h-4 text-orange-400" />
-                      <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">AI Difficulty</h4>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      {[
-                        { l: 1, name: 'Squire', elo: '800' },
-                        { l: 4, name: 'Knight', elo: '1200' },
-                        { l: 7, name: 'Warlord', elo: '1800' },
-                        { l: 10, name: 'Grandmaster', elo: '2800' },
-                      ].map(({ l, name, elo }) => (
-                        <button
-                          key={l}
-                          onClick={() => setCompLevel(l)}
-                          className={`py-3.5 px-5 rounded-xl border flex justify-between items-center transition-all duration-200 ${compLevel === l ? 'border-orange-500/50 bg-orange-500/10 text-orange-400 ring-2 ring-orange-500/20' : 'border-border bg-card/50 text-foreground/80 hover:bg-muted font-medium'}`}
-                        >
-                          <span className="font-bold text-base">{name}</span>
-                          <span className="text-sm text-muted-foreground/60 font-mono font-bold tracking-tighter">{elo}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <Link to={`/play?mode=computer&level=${compLevel}&time=${compTime}`} className="w-full mt-4">
-                    <button className="w-full py-4 rounded-xl text-white font-bold text-lg flex items-center justify-center gap-3 transition-all duration-200 skeuo-btn-primary">
-                      <Play className="w-5 h-5 fill-current" /> Start Match
-                    </button>
-                  </Link>
-                </div>
-              </DialogContent>
-            </Dialog>
-
-            <Link to="/puzzle" className="group flex flex-col justify-between rounded-2xl p-4 sm:p-5 text-left transition hover:-translate-y-1 relative overflow-hidden min-h-[8.5rem] sm:min-h-[9rem] skeuo-panel">
-              <div className="flex justify-start items-center gap-2.5 relative z-10 w-full">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-orange-500/25 bg-orange-500/10 text-orange-300">
-                  <Crown className="h-5 w-5" />
-                </div>
-                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-500 tracking-wide uppercase">NEW DAILY</span>
-              </div>
-              <Crown className="absolute -right-6 -top-4 h-36 w-36 rotate-12 opacity-[0.03] text-foreground transition-all duration-300 group-hover:rotate-[8deg] group-hover:scale-110 group-hover:opacity-[0.05]" />
-
-              <div className="relative z-10">
-                <p className="text-2xl font-bold text-foreground font-display">Daily Puzzle</p>
-                <p className="text-sm text-muted-foreground mt-0.5">Sharpen tactics in 5 mins</p>
-              </div>
-              <ArrowRight className="absolute bottom-4 right-4 sm:bottom-5 sm:right-5 h-7 w-7 text-muted-foreground transition group-hover:translate-x-1 group-hover:text-orange-400" />
-            </Link>
-
-            <div className="sm:col-span-2 rounded-2xl skeuo-panel overflow-hidden flex flex-col">
-               <div className="border-b border-white/5 bg-background/50 px-5 py-2.5 flex justify-between items-center">
-                   <h2 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Live Events</h2>
-                   <div className="flex items-center gap-1.5 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-                     <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                     <span className="text-[11px] font-bold text-emerald-400 uppercase">Live</span>
-                   </div>
-               </div>
-               <div className="p-2 sm:p-2.5 grid gap-1.5">
-                  <div className="flex items-center justify-between rounded-xl bg-background/40 hover:bg-background/80 transition px-3.5 py-2 border border-transparent hover:border-border cursor-pointer">
-                    <div>
-                      <p className="text-sm sm:text-base font-semibold text-foreground">Night Blitz Arena</p>
-                      <p className="text-[11px] text-muted-foreground/80">1,248 players entered</p>
-                    </div>
-                    <div className="text-right">
-                       <p className="text-sm font-bold text-orange-400 font-mono">09:14</p>
-                       <p className="text-[10px] uppercase font-bold text-muted-foreground">Starting In</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between rounded-xl bg-background/40 hover:bg-background/80 transition px-3.5 py-2 border border-transparent hover:border-border cursor-pointer">
-                    <div>
-                      <p className="text-sm sm:text-base font-semibold text-foreground">Orange Rapid Cup</p>
-                      <p className="text-[11px] text-muted-foreground/80">736 players registered</p>
-                    </div>
-                    <div className="text-right">
-                       <p className="text-sm font-bold text-orange-400 font-mono">41:03</p>
-                       <p className="text-[10px] uppercase font-bold text-muted-foreground">Starting In</p>
-                    </div>
-                  </div>
-               </div>
-            </div>
-
-          </div>
-        </div>
-      </main>
+        </main>
+      </div>
+      <GameSetup open={setup} onChange={setSetup} />
     </div>
   );
-};
-
-export default Index;
+}
